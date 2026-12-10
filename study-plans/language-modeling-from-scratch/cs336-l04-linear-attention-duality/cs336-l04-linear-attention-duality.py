@@ -20,7 +20,8 @@ def linear_attention_duality(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) 
         output = (query.unsqueeze(-2) @ state).squeeze(-2)
         recurrent_steps.append(output)
 
-    recurrent_output = torch.stack(recurrent_steps, dim=1)
+    # 新增维度放在batch维后面
+    recurrent_output = torch.stack(recurrent_steps, dim=1) 
     
     return {
         "parallel_output": parallel_output.to(q.dtype),
