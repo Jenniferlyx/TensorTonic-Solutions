@@ -110,6 +110,7 @@ Verified machine learning implementations completed on [TensorTonic](https://www
 | [Weight Initialization](https://www.tensortonic.com/problems/pytorch-weight-initialization?utm_source=github&utm_medium=community&utm_campaign=solutions) | Implement a function that initializes a weight tensor using one of four standard initialization methods. |
 | [Ridge Regression](https://www.tensortonic.com/problems/ridge-regression?utm_source=github&utm_medium=community&utm_campaign=solutions) | Fit ridge regression with L2 regularization using the closed-form solution required by the problem. |
 | [GRPO Group-Relative Advantage](https://www.tensortonic.com/problems/rl-grpo-group-relative-advantage?utm_source=github&utm_medium=community&utm_campaign=solutions) | Normalize rewards within each GRPO group using its mean and standard deviation, including zero-variance handling. |
+| [Value Iteration](https://www.tensortonic.com/problems/rl-value-iteration?utm_source=github&utm_medium=community&utm_campaign=solutions) | Run value iteration to convergence for a finite MDP, then extract the greedy optimal policy with stable tie handling. |
 
 View my verified ML profile: [TensorTonic profile](https://www.tensortonic.com/profile/lyuxiao2000?utm_source=github&utm_medium=community&utm_campaign=solutions)
 <!-- tensortonic:end -->
