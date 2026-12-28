@@ -1,62 +1,35 @@
-## Beam Search Decoding
+# Beam Search Decoding
 
-### Overview
+When a model generates a sentence, each choice changes the options available at the next word. A likely first word can lead to an unlikely continuation. Beam search keeps several possible beginnings in competition for a limited amount of time.
 
-Beam search is a breadth-limited search algorithm widely used in sequence generation tasks. It balances the trade-off between exhaustive search (which is computationally infeasible for large vocabularies) and greedy search (which may miss globally optimal sequences).
+## How a path earns its score
 
-### Key Concepts
+A model assigns a conditional probability to the next token given the prefix. Multiplying those probabilities gives the probability of the entire continuation. Logarithms turn that product into a sum, which is easier to compare for long sequences.
 
-* **Beam**: a partial sequence of tokens paired with its cumulative log-probability score
-* **Beam width** ($k$): the number of top-scoring candidates retained at each step
-* **Log-probability scoring**: sequences are scored by summing the log-probabilities of individual token predictions, which is equivalent to maximizing the joint probability
+Log probabilities are nonpositive, so a score closer to zero is better. A path with score −0.8 ranks ahead of one with score −1.3. Extending a path can only maintain or lower its cumulative score.
 
-$$
-\text{score}(\mathbf{y}) = \sum_{t=1}^{T} \log P(y_t \mid y_1, \ldots, y_{t-1})
-$$
+In this exercise, the supplied scores can also be **unnormalized**. They still add up along a path, but their exponentials need not sum to one. Normalizing each prefix separately can shift one path’s scores more than another’s and change which path wins.
 
-### Algorithm Steps
+## Why keeping two paths can help
 
-* Initialize with a single beam containing the start token and score 0
-* At each time step:
-    * For each active beam, compute log-probabilities over the full vocabulary
-    * Generate all possible one-token extensions, updating cumulative scores
-    * Retain only the top $k$ candidates
-    * Move any beam ending with the end token to a completed list
-* Terminate when all beams are complete or max length is reached
-* Return the highest-scoring sequence from both completed and active beams
+Suppose the first choice gives A a score of −0.4 and B a score of −1.2. A greedy decoder keeps A. A beam of width two can retain both.
 
-### Greedy vs. Beam Search
-
-* Greedy decoding ($k=1$) selects the single most probable token at each step
-* Greedy can get trapped in locally optimal but globally suboptimal paths
-* Beam search with $k > 1$ explores multiple hypotheses in parallel, often finding better overall sequences
-* Increasing $k$ improves quality but increases computation linearly
-
-### Scoring and Comparison
-
-* Log-probabilities are used instead of raw probabilities to avoid numerical underflow from multiplying many small numbers
-* Since $\log$ is monotonic, maximizing the sum of log-probabilities is equivalent to maximizing the product of probabilities
+Now suppose the strongest continuation of A contributes −1.5, while the strongest continuation of B contributes −0.2.
 
 $$
-\arg\max_{\mathbf{y}} \prod_{t} P(y_t \mid y_{<t}) = \arg\max_{\mathbf{y}} \sum_{t} \log P(y_t \mid y_{<t})
+s(A\,a)=-1.9,\qquad s(B\,b)=-1.4
 $$
 
-### Handling End Tokens
+B has taken the lead. A wider beam gave that alternative time to develop. It still cannot recover a prefix discarded in a previous round.
 
-* When a beam generates the end-of-sequence token, it is considered complete
-* Completed beams are stored separately and not expanded further
-* This allows shorter sequences to compete fairly with longer ones
-* The end token itself is excluded from the final output
+## What the width limits
 
-### Practical Considerations
+With two unfinished paths and four vocabulary tokens, there are eight candidates in the next round. They compete for the same two places. Both winners can come from one parent.
 
-* Typical beam widths in practice range from 2 to 10
-* Very large beam widths show diminishing returns and may even degrade output quality in neural language models
-* Length normalization can be applied to prevent bias toward shorter sequences, though the basic algorithm does not include it
-* Beam search is deterministic given the same scoring function, unlike sampling-based methods
+An end token competes like any other token. If its path survives selection, the end token's score counts toward the total and the sequence is finished. Its score stays available for the final comparison while other paths continue.
 
-### Complexity
+## Reaching the length limit
 
-* Time complexity per step: $O(k \cdot V)$ where $V$ is vocabulary size
-* Total time: $O(T \cdot k \cdot V)$ where $T$ is the maximum number of generated tokens, excluding the start token
-* Space: $O(k \cdot T)$ to store the active beams
+The length limit counts generated tokens, so the initial token consumes none of the budget. A surviving sequence can reach the limit without an end token. Its last generated token is part of the answer.
+
+A finished path can beat a longer one because every additional score is nonpositive. Other decoding methods sometimes compensate for length, but the scores in this exercise are cumulative sums.

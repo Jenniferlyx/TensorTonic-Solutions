@@ -17,10 +17,16 @@ def beam_search(log_probs_fn, start_token: int, end_token: int, beam_width: int,
             break
         candidates.sort(key=lambda x: x[1], reverse=True)
         beams = candidates[:beam_width]
-    all_seq = complete + beams
+    unfinished = []
+
+    for seq, score in beams:
+        if seq[-1] == end_token:
+            complete.append((seq[:-1], score))
+        else:
+            unfinished.append((seq, score))
+    all_seq = complete + unfinished
     all_seq.sort(key=lambda x: x[1], reverse=True)
     result = all_seq[0][0]
     if result and result[-1] == end_token:
         result = result[:-1]
     return result
-            
