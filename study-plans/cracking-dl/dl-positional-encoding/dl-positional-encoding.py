@@ -9,9 +9,8 @@ def rope(x: list, mode: str = 'forward', d_output: list | None = None) -> dict:
 
     indices = np.arange(0, D, 2, dtype=np.float64)
     inv_freq = 1.0 / (10000 ** (indices / D))
-
     positions = np.arange(T, dtype=np.float64)
-    angles = positions[:, None] * inv_freq[None, :] # (T, 1) * (1, D // 2) -> (T, D // 2)
+    angles = positions[:, None] * inv_freq[None, :] # (T, 1) * (1, D // 2) -> (T, D//2)
 
     cos = np.cos(angles)
     sin = np.sin(angles)
@@ -23,8 +22,8 @@ def rope(x: list, mode: str = 'forward', d_output: list | None = None) -> dict:
         out[:, 0::2] = z_even * cos - z_odd * sin
         out[:, 1::2] = z_even * sin + z_odd * cos
         return out
+
     rotated = rotate(x, cos, sin)
-    
     result = {
         "rotated": rotated.tolist(),
         "cos_pe": cos.tolist(),
