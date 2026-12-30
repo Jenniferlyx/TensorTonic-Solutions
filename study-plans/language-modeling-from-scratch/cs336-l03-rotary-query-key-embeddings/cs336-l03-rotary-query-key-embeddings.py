@@ -9,12 +9,16 @@ def rotary_embed(
 
     q.shape         # (B, H, S, D)
     k.shape         # (B, H, S, D)
-    positions.shape # (B, S)
+    positions.shape # (S,) or (B, S)
     inv_freq.shape  # (D//2,)
     """
-    angles = positions[..., None] * inv_freq # (B, S, 1) * (D//2,) -> (B, S, D//2)
-    cos = torch.cos(angles).unsqueeze(-3) # (B, 1, S, D//2)
-    sin = torch.sin(angles).unsqueeze(-3) # (B, 1, S, D//2)
+    angles = positions[..., None] * inv_freq
+    # (S, 1)    * (D//2,) -> (S, D//2)
+    # (B, S, 1) * (D//2,) -> (B, S, D//2)
+    cos = torch.cos(angles).unsqueeze(-3)
+    sin = torch.sin(angles).unsqueeze(-3)
+    # (S, D//2)    -> (1, S, D//2)
+    # (B, S, D//2) -> (B, 1, S, D//2)
     def rotate(x):
         x_even = x[..., 0::2]
         x_odd = x[..., 1::2]
