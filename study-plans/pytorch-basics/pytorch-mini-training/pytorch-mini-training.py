@@ -17,4 +17,3 @@ def train_epoch(model: nn.Module, dataloader: torch.utils.data.DataLoader, crite
         total_loss += loss.item()
         num_batches += 1
     return total_loss / num_batches
-
