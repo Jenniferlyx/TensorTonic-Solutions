@@ -1,58 +1,33 @@
-## Residual Blocks and Skip Connections
+# Residual Block
 
-Residual blocks are the core building blocks of ResNets (Residual Networks), introduced by He et al. in 2015. They address the degradation problem: as neural networks get deeper, training accuracy can saturate and then degrade, not because of overfitting, but because deeper networks become harder to optimize.
+Consider a feature map that already responds strongly to the edges of an object. A later layer might improve the representation by sharpening a few boundaries while preserving most of the existing signal.
 
-### The Core Idea
+A **residual block** gives the input two paths. The shortcut carries the original features unchanged to an addition. The other path learns a correction, called the residual. The two paths meet at corresponding positions in each channel.
 
-Instead of learning a direct mapping $H(x)$, a residual block learns the residual function:
+## Why the shapes match
 
-$$
-F(x) = H(x) - x
-$$
+A 3 × 3 convolution looks one cell in every direction from its center. At an edge, some of those neighbors would fall outside the feature map. One layer of zeros around the map lets the kernel visit every original position with stride one.
 
-The output is then:
+The convolution can mix information across channels. Keeping the number of output channels equal to the number of input channels lets the block add the two paths directly.
 
-$$
-y = F(x) + x
-$$
+## What normalization uses at evaluation time
 
-This is implemented by adding a skip connection (also called a shortcut connection) that bypasses the convolutional layers and adds the input directly to the output.
+Each channel has a stored mean and variance, along with a learned scale and shift. During evaluation the stored statistics stay fixed. A sample gives the same result whether it appears alone or beside a very different sample.
 
-### Why Residuals Help
-
-- If the optimal transformation is close to identity, the network only needs to learn small residual adjustments $F(x) \approx 0$, which is easier than learning the full mapping
-- Gradients flow directly through the skip connection during backpropagation, mitigating the vanishing gradient problem
-- The identity path ensures that adding more layers never hurts performance: in the worst case, extra layers learn $F(x) = 0$
-
-### Basic Block Architecture
-
-A standard residual block with two convolutional layers follows this structure:
-
-- $\text{out} = \text{Conv}_1(x)$: first 3x3 convolution
-- $\text{out} = \text{ReLU}(\text{BN}_1(\text{out}))$: batch normalization then activation
-- $\text{out} = \text{Conv}_2(\text{out})$: second 3x3 convolution
-- $\text{out} = \text{BN}_2(\text{out})$: batch normalization (no activation yet)
-- $y = \text{ReLU}(\text{out} + x)$: add skip connection, then activate
-
-### Batch Normalization
-
-Each convolution is followed by batch normalization, which normalizes each channel across batch and spatial positions during training:
+For a channel value $u$, the normalized and adjusted value is
 
 $$
-\hat{x}_i = \frac{x_i - \mu_B}{\sqrt{\sigma_B^2 + \epsilon}}
+\gamma\frac{u-\mu}{\sqrt{v+\epsilon}}+\beta
 $$
 
-$$
-y_i = \gamma \hat{x}_i + \beta
-$$
+Here $\mu$ and $v$ are the stored mean and variance. The scale $\gamma$ and shift $\beta$ determine how much of the normalized signal passes on. The small positive $\epsilon$ keeps the denominator away from zero.
 
-where $\mu_B$ and $\sigma_B^2$ are the batch mean and variance, and $\gamma$, $\beta$ are learnable parameters. During evaluation, the stored running mean and variance replace the batch statistics. This problem evaluates the block in that mode, with epsilon 0.00001.
+## Why the last activation matters
 
-### When Dimensions Match
+The second normalization can produce negative corrections. If an input value is 3 and its correction is −2, their sum is 1. Applying ReLU to the correction too early would discard the −2 and leave 3.
 
-The skip connection $x + F(x)$ requires that $x$ and $F(x)$ have the same shape. This holds when:
+The final ReLU clips the sum. An input of −3 with a correction of 1 therefore produces zero. Even a zero correction preserves only the nonnegative part of the input in this block.
 
-- Input and output channels are the same
-- Spatial dimensions are preserved (using padding=1 with 3x3 kernels)
+## The shortcut during learning
 
-When dimensions do not match (e.g., downsampling or changing channels), a 1x1 convolution projection is used on the skip path to align shapes. This problem focuses on the simpler case where no projection is needed.
+Before the final activation, a change in the input reaches the sum directly as well as through the learned path. This gives gradients a short route through the block wherever the final ReLU is active.
