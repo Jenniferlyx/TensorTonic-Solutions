@@ -1,26 +1,31 @@
 import torch
 
-def causal_gqa(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
-    """
-    Returns the attention tensor with the same shape and dtype as q.
-    q.shape  # (batch_size, num_query_heads, seq_len, head_dim)
-    k.shape  # (batch_size, num_kv_heads,    seq_len, head_dim)
-    v.shape  # (batch_size, num_kv_heads,    seq_len, head_dim)
-    """
-    batch_size, num_query_head, seq_len, head_dim = q.shape
-    num_kv_heads = k.shape[1]
-    group_size = num_query_head // num_kv_heads
-    mask = torch.ones((seq_len, seq_len), dtype=torch.bool).tril()
+def causal_gqa(q, k, v):
+    B, H_q, T, D = q.shape
+    H_kv = k.shape[1]
+    G = H_q // H_kv
 
-    output = torch.empty_like(q)
-    for query_head in range(num_query_head):
-        kv_head = query_head // group_size
-        
-        q_head = q[:, query_head] # (batch_size, seq_len, head_dim)
-        k_head = k[:, kv_head]
-        v_head = v[:, kv_head]
-        scores = (q_head @ k_head.transpose(1, 2)) * head_dim ** -0.5
-        scores = scores.masked_fill(~mask, float("-inf"))
-        weights = torch.softmax(scores, dim=-1)
-        output[:, query_head] = (weights @ v_head)
-    return output
+    # (B, H_kv, G*T, D)
+    q_grouped = q.float().reshape(B, H_kv, G * T, D)
+
+    # (B, H_kv, G*T, T)
+    scores = q_grouped @ k.float().transpose(-2, -1)
+    scores = scores * D ** -0.5
+
+    # (B, H_kv, G, T, T)
+    scores = scores.reshape(B, H_kv, G, T, T)
+
+    mask = torch.ones(
+        T, T, dtype=torch.bool, device=q.device
+    ).triu(diagonal=1)
+
+    scores = scores.masked_fill(mask, float("-inf"))
+    attn = torch.softmax(scores, dim=-1)
+
+    # (B, H_kv, G*T, T)
+    attn = attn.reshape(B, H_kv, G * T, T)
+
+    # (B, H_kv, G*T, D)
+    out = attn @ v.float()
+
+    return out.reshape(B, H_q, T, D).to(q.dtype)
