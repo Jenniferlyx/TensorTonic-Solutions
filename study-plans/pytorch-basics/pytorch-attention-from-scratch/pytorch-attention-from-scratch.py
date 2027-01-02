@@ -4,7 +4,6 @@ def scaled_dot_product_attention(Q: torch.Tensor, K: torch.Tensor, V: torch.Tens
     """
     Returns a float32 attention tensor of shape (batch, seq_q, d_v).
     """
-    d_k = Q.shape[-1]
-    scores = Q @ K.transpose(-2, -1) / (d_k ** 0.5)
-    weights = torch.softmax(scores, dim=-1)
-    return weights @ V
+    score = Q @ K.transpose(1, 2) * K.shape[-1] ** -0.5
+    score = torch.softmax(score, dim=-1)
+    return score @ V

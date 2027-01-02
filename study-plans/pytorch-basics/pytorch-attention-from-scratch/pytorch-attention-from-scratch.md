@@ -1,85 +1,35 @@
-## Attention Mechanisms in Deep Learning
+# Attention Mechanism from Scratch
 
-### Motivation
+Imagine looking up the price of a train ticket. Your request describes a destination and a time. Each timetable entry has details that help you decide whether it matches, along with information you want to retrieve. Attention gives this distinction a mathematical form.
 
-Traditional sequence models like RNNs process tokens sequentially, creating a bottleneck when capturing long-range dependencies. The attention mechanism addresses this by allowing each position in a sequence to directly attend to every other position, regardless of distance.
+A **query** describes what a position is looking for. A **key** describes what a position can match. Its **value** carries the information available from that position. Several positions can contribute to one answer.
 
-Key motivations:
+## What a score measures
 
-* Sequential processing in RNNs limits parallelization and creates information bottlenecks
-* Fixed-length context vectors in encoder-decoder models lose information for long sequences
-* Attention provides $O(1)$ path length between any two positions, enabling better gradient flow
+A dot product compares a query and a key by multiplying matching coordinates and adding the results. Features with the same sign contribute positively. Opposite signs contribute negatively. The size of each vector matters too, so doubling a key can change the score even though its direction stays the same.
 
-### Query, Key, and Value Abstraction
+Two queries compared with three keys give six scores arranged in two rows and three columns. Each row describes one request. Each column refers to the same source position across all requests.
 
-The attention mechanism is built on a retrieval analogy:
+## Why width affects the comparison
 
-* **Query** ($Q$): what information the current position is looking for
-* **Key** ($K$): what information each position advertises about itself
-* **Value** ($V$): the actual content each position provides when attended to
+Suppose the coordinates of queries and keys are independent, centered and have unit variance. Each product then has variance one. Adding $d_k$ such products gives a score with variance $d_k$ and a typical scale of $\sqrt{d_k}$.
 
-In self-attention, $Q$, $K$, and $V$ are all derived from the same input sequence via learned linear projections. In cross-attention, $Q$ comes from one sequence while $K$ and $V$ come from another.
+For a width of 64 that scale is 8. Large gaps between scores can make softmax concentrate almost all the weight on one position. Dividing by the square root of the width keeps the typical score scale more consistent across widths.
 
-### Scaled Dot-Product Attention
+## From scores to shares
 
-The core computation involves three steps:
+Softmax gives each key a nonnegative share of one query’s attention. The shares in a row sum to one. Different queries can place nearly all their weight on the same key because each has its own distribution.
 
-* Compute raw alignment scores via the dot product $Q K^T$
-* Scale by $\frac{1}{\sqrt{d_k}}$ to prevent softmax saturation
-* Apply softmax to obtain normalized attention weights, then multiply by $V$
+Only differences within the row matter. Adding the same amount to every score multiplies all exponential weights by a common factor, which cancels in the probabilities. This is useful when scores are too large for their exponentials to fit in a float32 number.
 
-The full formula:
+## What the output contains
+
+Suppose one query gives two keys weights of 0.75 and 0.25. Their values are $(4,0)$ and $(0,8)$. The output for this query is
 
 $$
-\text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{Q K^T}{\sqrt{d_k}}\right) V
+0.75(4,0) + 0.25(0,8) = (3,2)
 $$
 
-### Why Scaling Matters
+The same pair of weights applies to both coordinates. If the scores were tied, the result would instead be the midpoint $(2,4)$.
 
-Without scaling, the dot product magnitudes grow proportionally to $d_k$. Consider two random vectors with entries drawn from a standard normal distribution:
-
-* Their dot product has mean 0 and variance $d_k$
-* For large $d_k$, some dot products become very large in absolute value
-* Softmax maps large inputs to near-zero or near-one outputs, creating vanishing gradients
-* Dividing by $\sqrt{d_k}$ restores the variance to approximately 1
-
-### Softmax as a Soft Argmax
-
-The softmax function converts raw scores into a probability distribution:
-
-$$
-\text{softmax}(z_i) = \frac{e^{z_i}}{\sum_j e^{z_j}}
-$$
-
-* All output values are positive and sum to 1
-* It acts as a differentiable approximation to argmax
-* Higher scores receive exponentially more weight, creating a "soft" selection
-* Applied along the key dimension so each query produces a valid distribution over keys
-
-### Multi-Head Attention
-
-In practice, a single attention function is extended to multiple heads:
-
-* The model projects $Q$, $K$, $V$ into $h$ different subspaces
-* Each head performs attention independently with dimension $d_k / h$
-* Outputs are concatenated and projected back to the model dimension
-* This allows the model to jointly attend to information from different representation subspaces
-
-### Computational Complexity
-
-For sequence length $n$ and dimension $d$:
-
-* Computing $Q K^T$ requires $O(n^2 d)$ operations
-* Storing the attention weight matrix requires $O(n^2)$ memory per head
-* This quadratic cost is the primary limitation of standard attention
-* Techniques like Flash Attention, sparse attention, and linear attention aim to reduce this cost
-
-### Attention in the Transformer
-
-The Transformer architecture uses attention in three distinct ways:
-
-* **Encoder self-attention**: each token attends to all tokens in the input sequence
-* **Decoder self-attention**: each token attends to previous tokens only (causal masking)
-* **Cross-attention**: decoder tokens attend to encoder outputs
-
-Combined with residual connections, layer normalization, and feed-forward networks, attention forms the backbone of modern language models, vision transformers, and multimodal systems.
+This explains the shape of the answer. Each query produces one vector, and that vector has as many coordinates as a value. Keys and values must agree on how many source positions exist. Their feature widths can differ, and separate batch items never share information.
