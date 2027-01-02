@@ -7,12 +7,11 @@ def causal_attention(Q: torch.Tensor, K: torch.Tensor, V: torch.Tensor) -> torch
     K: (batch, seq_k, d_k)
     V: (batch, seq_k, d_v)
     """
-    d_k = Q.shape[-1] 
+    _, seq_q, d_k = Q.shape
+    _, seq_k, d_v = V.shape
+    # (batch, seq_q, seq_k)
     scores = Q @ K.transpose(-2, -1) * d_k ** -0.5
-    seq_q, seq_k = scores.shape[-2], scores.shape[-1]
-    causal_mask = torch.ones(
-            seq_q, seq_k, dtype=torch.bool
-        ).tril()
-    scores = scores.masked_fill(~causal_mask, float("-inf"))
-    weights = torch.softmax(scores, dim=-1)
-    return weights @ V
+    mask = torch.ones(seq_q, seq_k, dtype=torch.bool).triu(diagonal=1)
+    scores = scores.masked_fill(mask, float("-inf"))
+    scores = torch.softmax(scores, dim=-1)
+    return scores @ V

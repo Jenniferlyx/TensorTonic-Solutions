@@ -1,42 +1,35 @@
-## Scaled Dot-Product Attention
+# Masked Causal Attention
 
-Attention is a mechanism that allows a model to focus on relevant parts of the input when producing each element of the output. The core operation takes three inputs: queries ($Q$), keys ($K$), and values ($V$).
+A model that predicts the next word can process a whole sentence in parallel during training. Without a visibility rule, an earlier position could read the word it is supposed to predict. **Causal attention** gives each position access to the same history it would have during generation.
 
-The attention scores between queries and keys are computed as:
+## Reading the score table
 
-$$
-S = \frac{Q K^\top}{\sqrt{d_k}}
-$$
+Rows represent queries and columns represent keys. The first query can see only key 0. The second can see keys 0 and 1. The diagonal is visible because each position already knows its current input.
 
-where $d_k$ is the dimensionality of the key vectors. Dividing by $\sqrt{d_k}$ prevents the dot products from becoming excessively large, which would push the softmax function into regions of extremely small gradients.
-
-## Causal (Autoregressive) Masking
-
-In autoregressive models (such as GPT-style language models), each position should only attend to itself and earlier positions. This is enforced by adding a mask $M$ to the scores before applying softmax:
+The table can be rectangular. With three queries and two keys, the visible positions look like this, where 1 means visible and 0 means blocked.
 
 $$
-\text{Attention}(Q, K, V) = \text{softmax}(S + M) \, V
+\begin{bmatrix}
+1&0\\
+1&1\\
+1&1
+\end{bmatrix}
 $$
 
-The mask $M$ is defined as:
+The last query can use both available keys. With two queries and three keys, neither query can see the third key.
 
-* $M_{ij} = 0$ when $j \leq i$ (attending to current or past positions is allowed)
-* $M_{ij} = -\infty$ when $j > i$ (attending to future positions is blocked)
+## A blocked score and a zero weight
 
-After adding $-\infty$ to future positions, the softmax operation maps those entries to zero weight, effectively preventing any information flow from the future.
+A score of zero still contributes to softmax because $e^0=1$. A score of negative infinity contributes zero. This distinction matters because all visible positions share the same normalization denominator.
 
-## Why Masking Matters
-
-* During training, the entire sequence is processed in parallel. Without causal masking, the model would "cheat" by looking at tokens it is supposed to predict.
-* Causal masking preserves the autoregressive property: the prediction for position $i$ depends only on positions $1, 2, \ldots, i$.
-* The upper-triangular structure of the mask ensures a triangular attention pattern, where earlier positions see fewer context tokens and later positions see more.
-
-## Softmax and Weight Normalization
-
-The softmax function converts raw scores into a probability distribution over keys for each query position:
+Suppose three scores are equal and only the first two keys are visible. The correct weights are
 
 $$
-\alpha_{ij} = \frac{\exp(S_{ij} + M_{ij})}{\sum_k \exp(S_{ik} + M_{ik})}
+\left(\tfrac12,\tfrac12,0\right)
 $$
 
-Because $\exp(-\infty) = 0$, masked positions receive exactly zero weight. The remaining weights sum to 1, ensuring each output is a proper weighted average of the allowed value vectors.
+Normalizing all three before zeroing the last weight would leave only two thirds of the total weight. The output would shrink even though the visible values had not changed.
+
+## What the output tells you
+
+The first query always copies the first value because it has exactly one visible key. At later positions the result is a weighted average of visible values. Changing a future value cannot affect an earlier output, however large that value is.
